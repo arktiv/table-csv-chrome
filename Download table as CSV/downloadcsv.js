@@ -1,16 +1,45 @@
 (()=> {
 	"use strict";
+	function removeHiddenContent(element, copy){
+		// Only the live table has computed styles. Keep empty cells for alignment.
+		const style = getComputedStyle(element);
+		if(style.display === "none" || style.opacity === "0" || style.contentVisibility === "hidden"){
+			if(element.matches("table, th, td")) copy.replaceChildren();
+			else copy.remove();
+			return false;
+		}
+		// Children can override an inherited visibility: hidden.
+		let visible = style.visibility === "visible";
+		if(!visible){
+			if(element.matches("img, input, textarea")){
+				copy.remove();
+				return false;
+			}
+			for(const child of Array.from(copy.childNodes)){
+				if(child.nodeType === Node.TEXT_NODE) child.remove();
+			}
+		}
+		// Walk backwards so removals don't change the remaining child indices.
+		for(let i = element.children.length - 1; i >= 0; i--){
+			if(removeHiddenContent(element.children[i], copy.children[i])) visible = true;
+		}
+		if(!visible && element.matches("tr")) copy.remove();
+		return visible;
+	}
+
 	function startDownload(){
 		if(document.getSelection().focusNode == null)return;
 		let clickedEl = document.getSelection().focusNode.parentElement;
-		let table = clickedEl.closest("table");		
-		if(table === null){
+		const original = clickedEl.closest("table");
+		if(original === null){
 			alert("No HTML table was found");
 			return;
 		}
-		table = table.cloneNode(true);
+		const table = original.cloneNode(true);
+		// A rowSpan still counts hidden rows, even though we skip them in the CSV.
+		const rows = Array.from(table.rows);
+		removeHiddenContent(original, table);
 		let csv = [];
-		let rows = table.rows;
 		let delimiter = ",";
 		let extension = ".csv";
 		chrome.storage.local.get(["delimiter", "encoding"], (result)=> {
@@ -29,6 +58,7 @@
 					delimiter = ",";
 			}	
 			for (let i = 0; i < rows.length; i++) {
+				if(!table.contains(rows[i])) continue;
 				let row = [], cols = rows[i].querySelectorAll("td, th");	
 				for (let j = 0; j < cols.length; j++) {
 					let columnItem = cols[j].innerText.replace(/"/g, "\"\""); //as per rfc4180
