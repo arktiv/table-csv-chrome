@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CSV visibility regression test</title>
+<style>
+	#sample .edit { display: none; }
+	#sample .transparent { opacity: 0; }
+	#sample .hidden { visibility: hidden; }
+	#sample .visible { visibility: visible; }
+</style>
+<table id="sample">
+	<tr><th colspan="2">Name<a class="edit">Edit</a></th><th>Value</th></tr>
+	<tr>
+		<td rowspan="3">Alice<span class="transparent"><a>Edit</a><input value="secret"></span></td>
+		<td class="hidden">Private</td>
+		<td>One<span hidden>Hidden</span><img class="hidden" src="data:,secret"><input type="hidden" value="secret"><input value="42"></td>
+	</tr>
+	<tr class="edit"><td>Hidden row</td><td>Secret</td></tr>
+	<tr>
+		<td><span style="display: contents">Two</span><span style="content-visibility: hidden">Secret</span></td>
+		<td><span class="hidden">Secret<span class="visible">Three</span></span><textarea hidden>Secret</textarea></td>
+	</tr>
+	<tr class="hidden"><td colspan="3">Secret</td></tr>
+	<tr style="visibility: collapse"><td colspan="3">Secret</td></tr>
+	<tr><td>Four</td><td style="display: none">Secret</td><td>Five<img src="data:,visible"></td></tr>
+</table>
+<pre id="result">pending</pre>
+<script>
+	// Run the actual content script with a selected cell and capture the download.
+	const table = document.querySelector("#sample");
+	const original = table.outerHTML;
+	document.getSelection().collapse(table.querySelector("th").firstChild);
+	window.dltcsvRightClick = true;
+	window.chrome = window.chrome || {};
+	chrome.storage = {local: {get: (keys, callback) => callback({encoding: "utf"})}};
+	window.prompt = (label, name) => name;
+	let csv;
+	URL.createObjectURL = blob => {
+		csv = blob.text();
+		return "#";
+	};
+	HTMLAnchorElement.prototype.click = async function(){
+		const actual = await csv;
+		const expected = '"Name","","Value"\r\n"Alice","","One 42 (i)"\r\n"","Two","Three"\r\n"Four","","Five data:,visible"';
+		document.querySelector("#result").textContent =
+			table.outerHTML === original && actual === expected && this.download === "sample.csv"
+			? "PASS" : "FAIL: " + JSON.stringify(actual);
+	};
+</script>
+<script src="../Download table as CSV/downloadcsv.js"></script>
